@@ -793,7 +793,7 @@ class _HistoryViewState extends State<HistoryView> {
                 final m = list[index];
                 final isSelected = _selectedMovement?.id == m.id;
                 final typeColor = _getTypeColor(m.tipoMovimentacao);
-                final item = stock.allItems.where((i) => i.id == m.itemId).firstOrNull;
+                final item = stock.allItemsIncludingBaixados.where((i) => i.id == m.itemId).firstOrNull;
                 final itemName = m.itemNome ?? item?.nome ?? 'Material #${m.itemId}';
 
                 return InkWell(
@@ -922,7 +922,7 @@ class _HistoryViewState extends State<HistoryView> {
   // --- INSPETOR FORENSE LATERAL ---
   Widget _buildForensicDrawer(ItemMovementModel m, StockProvider stock) {
     final typeColor = _getTypeColor(m.tipoMovimentacao);
-    final item = stock.allItems.where((i) => i.id == m.itemId).firstOrNull;
+    final item = stock.allItemsIncludingBaixados.where((i) => i.id == m.itemId).firstOrNull;
     final itemName = m.itemNome ?? item?.nome ?? 'Material #${m.itemId}';
     final serial = item?.numeroSerie ?? item?.bmp ?? 'N/A';
     final fakeHash = '0x${(m.id * 892348127 + 104729).toRadixString(16).padLeft(16, "0")}f7c2e4';
