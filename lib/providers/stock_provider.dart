@@ -38,21 +38,42 @@ class StockProvider extends ChangeNotifier {
   int? get selectedLocationId => _selectedLocationId;
   bool get lowStockOnly => _lowStockOnly;
 
-  List<ItemModel> get allItems => _storageService.items;
-  List<ItemModel> get items => _storageService.items;
+  // Materiais excluídos que possuem histórico recebem "baixa patrimonial" no
+  // backend (status BAIXADO) em vez de serem apagados, e continuam vindo em
+  // GET /stock/items. Eles não fazem mais parte do inventário ativo, então
+  // ficam fora das listas, contagens e seleções da aplicação.
+  List<ItemModel>? _activeItemsSource;
+  List<ItemModel> _activeItemsCache = const [];
+
+  List<ItemModel> get allItems {
+    final source = _storageService.items;
+    if (!identical(source, _activeItemsSource)) {
+      _activeItemsSource = source;
+      _activeItemsCache = List.unmodifiable(
+        source.where((i) => i.status.toUpperCase() != 'BAIXADO'),
+      );
+    }
+    return _activeItemsCache;
+  }
+
+  List<ItemModel> get items => allItems;
+
+  // Inclui materiais baixados: usar apenas para consultar o histórico
+  // (ex.: resolver o item de uma movimentação antiga).
+  List<ItemModel> get allItemsIncludingBaixados => _storageService.items;
   List<GroupModel> get groups => _storageService.groups;
   List<SubgroupModel> get subgroups => _storageService.subgroups;
   List<LocationModel> get locations => _storageService.locations;
 
   // Itens em Manutenção (Aguardando Reparo e Consertados/Falta Devolver)
   List<ItemModel> get maintenanceItems =>
-      _storageService.items.where((i) => i.estaEmManutencao).toList();
+      allItems.where((i) => i.estaEmManutencao).toList();
 
   List<ItemModel> get repairWaitingItems =>
-      _storageService.items.where((i) => i.aguardandoReparo).toList();
+      allItems.where((i) => i.aguardandoReparo).toList();
 
   List<ItemModel> get repairedItems =>
-      _storageService.items.where((i) => i.manutencaoConcluida).toList();
+      allItems.where((i) => i.manutencaoConcluida).toList();
 
   // Itens filtrados em 0ms diretamente da memória RAM
   List<ItemModel> get filteredItems {
@@ -135,7 +156,7 @@ class StockProvider extends ChangeNotifier {
     final clean = code.trim().toLowerCase();
     if (clean.isEmpty) return null;
 
-    for (final item in _storageService.items) {
+    for (final item in allItems) {
       if (item.bmp?.toLowerCase() == clean) return item;
       if (item.codigoInterno?.toLowerCase() == clean) return item;
       if (item.numeroSerie?.toLowerCase() == clean) return item;

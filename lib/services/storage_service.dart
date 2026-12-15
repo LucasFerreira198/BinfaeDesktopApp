@@ -336,6 +336,9 @@ class StorageService {
     final query = search.trim().toLowerCase();
 
     return _memoryItems.where((item) {
+      // Materiais com baixa patrimonial (exclusão lógica no backend) não fazem
+      // mais parte do inventário ativo: só aparecem ao filtrar por 'BAIXADO'.
+      if (item.status.toUpperCase() == 'BAIXADO' && status != 'BAIXADO') return false;
       if (status != null) {
         if (status == 'NO_SETOR') {
           if (!item.estaEmSetor) return false;
@@ -380,14 +383,15 @@ class StorageService {
   }
 
   StockMetricsModel calculateMetrics() {
-    int total = _memoryItems.length;
+    final activeItems = _memoryItems.where((i) => i.status.toUpperCase() != 'BAIXADO');
+    int total = activeItems.length;
     int disponivel = 0;
     int noSetor = 0;
     int cautelado = 0;
     int manutencao = 0;
     int baixoEstoque = 0;
 
-    for (final item in _memoryItems) {
+    for (final item in activeItems) {
       if (item.status == 'EM_MANUTENCAO') {
         manutencao++;
       } else if (item.status == 'CAUTELADO' || (item.cautelaAtiva != null && (item.cautelaAtiva!['tipo'] ?? '') == 'MISSAO')) {

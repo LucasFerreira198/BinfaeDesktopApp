@@ -1628,7 +1628,7 @@ class _TacticalMovementRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final stock = Provider.of<StockProvider>(context, listen: false);
-    final realItem = stock.allItems.firstWhereOrNull((i) => i.id == movement.itemId);
+    final realItem = stock.allItemsIncludingBaixados.firstWhereOrNull((i) => i.id == movement.itemId);
 
     Color badgeColor;
     String badgeText = movement.tipoMovimentacao.toUpperCase();
