@@ -9,16 +9,16 @@ class ReleaseInfo {
   final String version;
   final String title;
   final String body;
-  final String? exeDownloadUrl;
-  final int? exeSize;
+  final String? downloadUrl;
+  final int? downloadSize;
 
   ReleaseInfo({
     required this.tag,
     required this.version,
     required this.title,
     required this.body,
-    this.exeDownloadUrl,
-    this.exeSize,
+    this.downloadUrl,
+    this.downloadSize,
   });
 }
 
@@ -26,6 +26,28 @@ class UpdaterService {
   static const String currentVersion = String.fromEnvironment('APP_VERSION', defaultValue: 'v2.5.0');
   static const String repoOwner = 'LucasFerreira198';
   static const String repoName = 'BinfaeDesktopApp';
+
+  /// Pacote publicado na release para o sistema atual: instalador no Windows,
+  /// pacote .tar.gz no Linux (instalado em ~/.local/share/binfae-desktop).
+  static const String windowsAssetName = 'BinfaeDesktop-Setup.exe';
+  static const String linuxAssetName = 'BinfaeDesktop-Linux-x64.tar.gz';
+
+  static String get platformAssetName => Platform.isLinux ? linuxAssetName : windowsAssetName;
+
+  static bool _isPlatformAsset(String name) =>
+      Platform.isLinux ? name == linuxAssetName : name.endsWith('.exe');
+
+  /// Remove a cópia da versão anterior deixada por uma atualização no Linux.
+  static Future<void> cleanupPreviousLinuxUpdate() async {
+    if (!Platform.isLinux) return;
+    try {
+      final appDir = File(Platform.resolvedExecutable).parent;
+      final old = Directory('${appDir.path}.old');
+      if (await old.exists()) {
+        await old.delete(recursive: true);
+      }
+    } catch (_) {}
+  }
 
   static String extractVersion(String tag, String title) {
     if (tag.toLowerCase() != 'latest') {
@@ -61,7 +83,7 @@ class UpdaterService {
         if (data['assets'] is List) {
           for (final asset in data['assets']) {
             final name = asset['name'] as String? ?? '';
-            if (name.endsWith('.exe')) {
+            if (_isPlatformAsset(name)) {
               downloadUrl = asset['browser_download_url'] as String?;
               size = asset['size'] as int?;
               break;
@@ -69,15 +91,15 @@ class UpdaterService {
           }
         }
 
-        downloadUrl ??= 'https://github.com/$repoOwner/$repoName/releases/download/latest/BinfaeDesktop-Setup.exe';
+        downloadUrl ??= 'https://github.com/$repoOwner/$repoName/releases/download/latest/$platformAssetName';
 
         return ReleaseInfo(
           tag: tag.isNotEmpty ? tag : 'latest',
           version: version,
           title: title,
           body: body,
-          exeDownloadUrl: downloadUrl,
-          exeSize: size,
+          downloadUrl: downloadUrl,
+          downloadSize: size,
         );
       }
     } catch (_) {}
@@ -123,7 +145,10 @@ class UpdaterService {
       final totalBytes = response.contentLength ?? 0;
       final tempDir = Directory.systemTemp.path;
       final timestamp = DateTime.now().millisecondsSinceEpoch;
-      final installerPath = '$tempDir\\BinfaeDesktop-Setup-$timestamp.exe';
+      final sep = Platform.pathSeparator;
+      final installerPath = Platform.isLinux
+          ? '$tempDir${sep}BinfaeDesktop-Linux-$timestamp.tar.gz'
+          : '$tempDir${sep}BinfaeDesktop-Setup-$timestamp.exe';
       final file = File(installerPath);
       final sink = file.openWrite();
 
@@ -148,6 +173,17 @@ class UpdaterService {
 
       onProgress(1.0, 'Iniciando instalação e reiniciando aplicativo...');
 
+      if (Platform.isLinux) {
+        final exePath = await replaceLinuxInstall(file);
+        await Process.start(
+          exePath,
+          const [],
+          workingDirectory: File(exePath).parent.path,
+          mode: ProcessStartMode.detached,
+        );
+        exit(0);
+      }
+
       // Pequena pausa para garantir liberação dos arquivos
       await Future.delayed(const Duration(milliseconds: 600));
 
@@ -162,6 +198,59 @@ class UpdaterService {
     } catch (e) {
       onError('Falha no download da atualização: $e');
     }
+  }
+
+  /// Substitui a pasta do aplicativo pela versão baixada e devolve o caminho
+  /// do novo executável. O pacote contém uma pasta "binfae-desktop/" com o
+  /// executável e o bundle. A versão anterior fica em "<pasta>.old" até a
+  /// próxima inicialização ([cleanupPreviousLinuxUpdate]).
+  @visibleForTesting
+  static Future<String> replaceLinuxInstall(File archive, {String? executablePath}) async {
+    final exeFile = File(executablePath ?? Platform.resolvedExecutable);
+    final appDir = exeFile.parent;
+    final appPath = appDir.path;
+    final exeName = exeFile.uri.pathSegments.last;
+    final staging = Directory('${appDir.parent.path}/.binfae-desktop-update-${DateTime.now().millisecondsSinceEpoch}');
+
+    try {
+      await staging.create();
+    } on FileSystemException {
+      throw Exception(
+        'Sem permissão para atualizar a pasta $appPath. '
+        'Baixe o pacote $linuxAssetName na página de releases e execute o install.sh.',
+      );
+    }
+
+    try {
+      final result = await Process.run('tar', ['-xzf', archive.path, '-C', staging.path]);
+      if (result.exitCode != 0) {
+        throw Exception('Falha ao extrair o pacote: ${result.stderr}');
+      }
+      final newDir = Directory('${staging.path}/binfae-desktop');
+      if (!await File('${newDir.path}/$exeName').exists()) {
+        throw Exception('Pacote de atualização inválido (executável não encontrado).');
+      }
+
+      final backup = Directory('$appPath.old');
+      if (await backup.exists()) {
+        await backup.delete(recursive: true);
+      }
+      // No Linux é seguro renomear a pasta do processo em execução.
+      await Directory(appPath).rename(backup.path);
+      try {
+        await newDir.rename(appPath);
+      } catch (e) {
+        await backup.rename(appPath);
+        rethrow;
+      }
+    } finally {
+      try {
+        if (await staging.exists()) await staging.delete(recursive: true);
+        await archive.delete();
+      } catch (_) {}
+    }
+
+    return '$appPath/$exeName';
   }
 
   static void showUpdateModal(BuildContext context, ReleaseInfo release) {
@@ -189,8 +278,8 @@ class _UpdateDialogState extends State<_UpdateDialog> {
   String? _error;
 
   void _startUpdate() {
-    if (widget.release.exeDownloadUrl == null) {
-      setState(() => _error = 'Instalador (.exe) não encontrado na release.');
+    if (widget.release.downloadUrl == null) {
+      setState(() => _error = 'Pacote de atualização (${UpdaterService.platformAssetName}) não encontrado na release.');
       return;
     }
 
@@ -201,7 +290,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
     });
 
     UpdaterService.downloadAndInstall(
-      downloadUrl: widget.release.exeDownloadUrl!,
+      downloadUrl: widget.release.downloadUrl!,
       onProgress: (p, s) {
         if (mounted) {
           setState(() {
@@ -373,7 +462,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
             ] else ...[
               // Modo de Progresso do Download
               Text(
-                'Baixando instalador oficial...',
+                'Baixando atualização oficial...',
                 style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,

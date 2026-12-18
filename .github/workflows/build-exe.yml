@@ -1,4 +1,4 @@
-name: Build & Release Windows Executable (.exe)
+name: Build & Release Desktop (Windows .exe + Linux)
 
 on:
   push:
@@ -111,12 +111,83 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Publicar Release no GitHub com Download do .exe
+  build-linux:
+    name: Build Native Linux Flutter (x64)
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Instalar dependências de build do Linux
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libstdc++-12-dev
+
+      - name: Setup Flutter SDK
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Obter Versao do Projeto
+        id: version
+        run: echo "val=$(grep -oP '^version:\s*\K[0-9.]+' pubspec.yaml)" >> "$GITHUB_OUTPUT"
+
+      - name: Configurar Plataforma Linux
+        run: |
+          flutter config --enable-linux-desktop
+          flutter create . --platforms=linux --project-name=binfae_desktop --org com.binfae
+          flutter pub get
+
+      - name: Verificar Código Dart (Flutter Analyze)
+        run: flutter analyze lib --no-fatal-infos --no-fatal-warnings
+
+      - name: Compilar Release Nativo Linux
+        run: flutter build linux --release --dart-define=APP_VERSION=v${{ steps.version.outputs.val }}
+
+      - name: Criar Pacote Linux (.tar.gz)
+        run: |
+          mkdir -p dist/binfae-desktop
+          cp -a build/linux/x64/release/bundle/. dist/binfae-desktop/
+          cp packaging/linux/install.sh packaging/linux/binfae-desktop.svg dist/binfae-desktop/
+          chmod +x dist/binfae-desktop/install.sh dist/binfae-desktop/binfae_desktop
+          tar -C dist -czf dist/BinfaeDesktop-Linux-x64.tar.gz binfae-desktop
+
+      - name: Enviar Artefatos de Build
+        uses: actions/upload-artifact@v4
+        with:
+          name: BinfaeDesktop-Linux-Release
+          path: dist/BinfaeDesktop-Linux-x64.tar.gz
+          if-no-files-found: error
+          retention-days: 30
+
+  publish:
+    name: Publicar Release (latest)
+    needs: [build-windows, build-linux]
+    # Publica o Windows mesmo que o build do Linux falhe.
+    if: always() && needs.build-windows.result == 'success' && (github.ref == 'refs/heads/main' || github.event_name == 'release')
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Obter Versao do Projeto
+        id: version
+        run: echo "val=$(grep -oP '^version:\s*\K[0-9.]+' pubspec.yaml)" >> "$GITHUB_OUTPUT"
+
+      - name: Baixar Artefatos
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Publicar Release no GitHub (Windows + Linux)
         uses: softprops/action-gh-release@v2
-        if: github.ref == 'refs/heads/main' || github.event_name == 'release'
         with:
           tag_name: latest
-          name: "Informatica - BINFAE-GL v${{ steps.version.outputs.val }} - Aplicativo Nativo Windows (.exe)"
+          name: "Informatica - BINFAE-GL v${{ steps.version.outputs.val }} - Aplicativo Nativo Windows e Linux"
           body: |
             ## Informatica - BINFAE-GL v${{ steps.version.outputs.val }} - Versão Oficial Nativa Desktop 💻
             
@@ -125,6 +196,7 @@ jobs:
             ### 📥 Opções de Download:
             - **[BinfaeDesktop-Setup.exe](https://github.com/LucasFerreira198/BinfaeDesktopApp/releases/download/latest/BinfaeDesktop-Setup.exe)**: Instalador automático que cria atalhos no Desktop e Menu Iniciar com suporte a atualização direta no app.
             - **[BinfaeDesktop-Portable-x64.zip](https://github.com/LucasFerreira198/BinfaeDesktopApp/releases/download/latest/BinfaeDesktop-Portable-x64.zip)**: Versão portátil (basta descompactar e executar).
+            - **[BinfaeDesktop-Linux-x64.tar.gz](https://github.com/LucasFerreira198/BinfaeDesktopApp/releases/download/latest/BinfaeDesktop-Linux-x64.tar.gz)**: Versão Linux (x64). Extraia e execute `./install.sh` dentro da pasta `binfae-desktop` (instala no menu de aplicativos, sem sudo, com atualização direta no app).
             
             ### 🚀 Novidades da Versão ${{ steps.version.outputs.val }}:
             - 🛰️ **Novo Design Tático Aerospace Command**: Redesign completo de todas as 14 telas do sistema alinhadas ao padrão de interface tática aeroespacial Google Stitch.
@@ -137,6 +209,7 @@ jobs:
           files: |
             dist/BinfaeDesktop-Setup.exe
             dist/BinfaeDesktop-Portable-x64.zip
+            dist/BinfaeDesktop-Linux-x64.tar.gz
           prerelease: false
           overwrite_files: true
           make_latest: "true"
