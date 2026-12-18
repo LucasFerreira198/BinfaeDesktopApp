@@ -49,7 +49,8 @@ class StorageService {
   DateTime? get lastSync => _lastSync;
 
   /// Retorna o caminho do arquivo físico permanente de backup local no Windows/sistema.
-  /// Salvo em: %USERPROFILE%\Documents\BINFAE_Backups\binfae_backup_local.json
+  /// Salvo em: %USERPROFILE%\Documents\BINFAE_Backups\binfae_backup_local.json (Windows)
+  /// ou ~/Documentos (ou ~/Documents)/BINFAE_Backups/binfae_backup_local.json (Linux).
   static File _getPermanentBackupFile() {
     String basePath = '';
     final sep = Platform.pathSeparator;
@@ -57,6 +58,18 @@ class StorageService {
       final userProfile = Platform.environment['USERPROFILE'] ?? Platform.environment['HOME'];
       if (userProfile != null && userProfile.isNotEmpty) {
         basePath = '$userProfile${sep}Documents${sep}BINFAE_Backups';
+      }
+    } else if (Platform.isLinux) {
+      // A pasta atual de um app instalado pode ser "/" ou somente leitura.
+      final home = Platform.environment['HOME'];
+      if (home != null && home.isNotEmpty) {
+        var docs = '$home${sep}Documents';
+        if (Directory('$home${sep}Documentos').existsSync()) {
+          docs = '$home${sep}Documentos';
+        } else if (!Directory(docs).existsSync()) {
+          docs = home;
+        }
+        basePath = '$docs${sep}BINFAE_Backups';
       }
     }
     if (basePath.isEmpty) {

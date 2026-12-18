@@ -1,7 +1,7 @@
 name: binfae_desktop
-description: "Informatica - BINFAE-GL - Sistema Nativo de Gestão de Patrimônio e Informática para Windows"
+description: "Informatica - BINFAE-GL - Sistema Nativo de Gestão de Patrimônio e Informática para Windows e Linux"
 publish_to: "none"
-version: 2.5.3+43
+version: 2.6.0+44
 
 environment:
   sdk: ">=3.3.0 <4.0.0"

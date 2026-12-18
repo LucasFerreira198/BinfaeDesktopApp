@@ -10,6 +10,7 @@ Aplicativo executável nativo oficial para Windows (**`.exe`**) do sistema de ge
 - Desenvolvido em **Flutter C++ nativo**, compilado diretamente para código de máquina x64 com aceleração gráfica por hardware via **DirectX**.
 - Taxa de quadros estável em **60 a 120 FPS**, consumo mínimo de memória RAM e inicialização instantânea.
 - Disponível como instalador automático oficial (`BinfaeDesktop-Setup.exe`) e pacote portátil (`BinfaeDesktop-Portable-x64.zip`).
+- **Versão Linux (x64)** em `BinfaeDesktop-Linux-x64.tar.gz` (veja [Instalação no Linux](#-instalação-no-linux)).
 
 ### 2. ⚡ Arquitetura Offline-First (Tempo de Resposta em 0ms)
 - Espelhamento em tempo real do banco de dados na memória RAM e persistência local (`SharedPreferences`).
@@ -90,11 +91,35 @@ flutter build windows --release
 O executável compilado estará disponível em:
 `build\windows\x64\runner\Release\binfae_desktop.exe`
 
+### Compilando para Linux
+```bash
+sudo apt install clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libstdc++-12-dev
+flutter create . --platforms=linux --project-name=binfae_desktop --org com.binfae
+flutter build linux --release
+```
+O bundle fica em `build/linux/x64/release/bundle/`.
+
+---
+
+## 🐧 Instalação no Linux
+Requer Linux x64 com glibc 2.35 ou mais recente (Ubuntu 22.04+, Debian 12+, Mint 21+, Fedora 36+).
+
+```bash
+tar -xzf BinfaeDesktop-Linux-x64.tar.gz
+cd binfae-desktop
+./install.sh
+```
+- Instala para o usuário atual, sem `sudo`, em `~/.local/share/binfae-desktop`, com atalho no menu de aplicativos e na Área de Trabalho.
+- As atualizações são baixadas e aplicadas pelo próprio app (mesmo fluxo do Windows).
+- Para escolher fotos e planilhas no app é preciso o `zenity` (`sudo apt install zenity`).
+- O backup local fica em `~/Documentos/BINFAE_Backups` (ou `~/Documents/BINFAE_Backups`).
+- Para desinstalar: `~/.local/share/binfae-desktop/install.sh --remove`.
+
 ---
 
 ## 📦 CI/CD Automático no GitHub Actions
 Cada commit enviado para a branch `main` dispara o workflow `.github/workflows/build-exe.yml`, que:
-1. Prepara o ambiente Windows Server na nuvem.
-2. Compila o binário de release nativo.
-3. Empacota o instalador oficial (`BinfaeDesktop-Setup.exe`) e o arquivo portátil (`BinfaeDesktop-Portable-x64.zip`).
+1. Prepara os ambientes Windows Server e Ubuntu 22.04 na nuvem.
+2. Compila os binários de release nativos para Windows e Linux.
+3. Empacota o instalador oficial (`BinfaeDesktop-Setup.exe`), o arquivo portátil (`BinfaeDesktop-Portable-x64.zip`) e o pacote Linux (`BinfaeDesktop-Linux-x64.tar.gz`).
 4. Publica os executáveis diretamente na aba **Releases** do repositório para download da equipe.

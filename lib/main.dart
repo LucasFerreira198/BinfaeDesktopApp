@@ -7,6 +7,7 @@ import 'providers/stock_provider.dart';
 import 'providers/theme_provider.dart';
 import 'services/api_service.dart';
 import 'services/storage_service.dart';
+import 'services/updater_service.dart';
 import 'theme/app_theme.dart';
 import 'views/dashboard_view.dart';
 import 'views/login_view.dart';
@@ -31,6 +32,8 @@ void main() async {
       await windowManager.focus();
     });
   }
+
+  await UpdaterService.cleanupPreviousLinuxUpdate();
 
   final apiService = ApiService();
   final storageService = StorageService();
